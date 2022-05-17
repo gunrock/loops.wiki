@@ -9,7 +9,7 @@ We provide two APIs for our library, one that focuses on a beginner-friendly app
 
 ## Beginner API: Load-balanced Transformations and Primitives
 
-Our Load-balanced execution API builds on the approach defined in `gunrock/essentials` where we identify key primitives used in computing sparse linear algebra, graph analytics, and other irregular computations alike. Load-balanced versions of these primitives are then implemented, such that the user gets access to the atom, tile, and processor id they are working on as the C++ lambda signature.
+Our Load-balanced execution API builds on the approach defined in `gunrock/essentials` where we identify key primitives used in computing sparse linear algebra, graph analytics, and other irregular computations alike. Load-balanced versions of these primitives are then implemented, such that the user gets access to the atom, tile, and processor id they are working on as the [C++ lambda](https://en.cppreference.com/w/cpp/language/lambda) signature.
 
 Users define their computation within the C++ lambda, which gets called by the load-balanced primitive for every instance of the work atom.
 
@@ -32,14 +32,22 @@ auto spmv = [=] __device__ (std::size_t atom_id, std::size_t tile_id, std::size_
 
 ### (3) Load-balanced primitive (Transform Segmented Reduce)
 Requires the load-balancing schedule (`work_oriented` in this example) as a templated parameter.
-The transformation as a C++ lambda function (`spmv`) and the `layout` as an input to perform a segmented reduction.
-The output of the C++ lambda function gets reduced by segments defined using `A.offsets`.
+The transformation as a C++ lambda expressions (`spmv`) and the `layout` as an input to perform a segmented reduction.
+The output of the C++ lambda expression gets reduced by segments defined using `A.offsets`.
 ```cpp
 lb::transform_segreduce<lb::work_oriented>
                        (spmv, layout, A.nonzeros, A.offsets,
                         G.rows, y, lb::plus_t(),
                         0.0f, stream);
 ```
+
+#### Advantage:
+- Requires no knowledge of how to implement segmented reduction,
+- Very simple API if the computation can be defined using C++ lambda expressions.
+
+#### Disadvantages:
+- No control over kernel execution and dispatch configuration,
+- No composability; cannot implement more complicated computations that may have cooperative properties among processors.
 
 ## Advanced API: Load-balanced Loops
 
