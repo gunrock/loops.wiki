@@ -1,10 +1,40 @@
-# 🐧 `loops` GPU load-balancing library for irregular (and kinda- regular) computations
+# GPU Load-balancing Abstraction for Irregular Computations
 We propose to build an open-source GPU load-balancing framework for applications that exhibit irregular parallelism. The set of applications and algorithms we consider are fundamental to computing tasks ranging from sparse machine learning, large numerical simulations, and on through to graph analytics. The underlying data and data structures that drive these applications to exhibit access patterns that naturally don't map well to the GPU's architecture that is designed with dense and regular access patterns in mind. Prior to work we present and propose here, the only way to unleash the GPU's full power on these problems has been to workload balance through tightly coupled load-balancing techniques. Our proposed load-balancing abstraction decouples load-balancing from work processing. It aims to support both static and dynamic schedules with a programmable interface to implement new load-balancing schedules in the future. With our open-source framework, we hope to improve programmers' productivity when developing irregular-parallel algorithms on the GPU and improve the overall performance characteristics for such applications by allowing a quick path to experimentation with a variety of existing load-balancing techniques. Consequently, we also hope that by separating the concerns of load-balancing from work processing within our abstraction, managing and extending existing code to future architectures becomes easier.
 
 ## Load-balanced Execution APIs
-We provide two APIs for our library, one that focuses on a beginner-friendly approach to load-balancing irregular sparse computations and another that allows advanced programmers to retain control of the GPU kernels and express load-balanced execution as ranged loops.
+We provide two APIs for our library, one that focuses on a beginner-friendly approach to load-balancing irregular sparse computations and another that allows advanced programmers to retain control of the GPU kernels and express load-balanced execution as ranged loops. Both approaches are highlighted below.
 
-### Beginner API: Load-balanced Transformations
+### Beginner API: Load-balanced Transformations and Primitives
+
+Our Load-balanced execution API builds on the approach defined in `gunrock/essentials` where we identify key primitives used in computing sparse linear algebra, graph analytics, and other irregular computations alike. Load-balanced versions of these primitives are then implemented, such that the user gets access to the atom, tile, and processor id they are working on as the C++ lambda signature.
+
+Users define their computation within the C++ lambda, which gets called by the load-balanced primitive for every instance of the work atom.
+
+#### (1) Sparse Layout
+
+```cpp
+auto layout = [=] __device__ (iter_t tile_id) {
+  return offsets[tile_id+1] – offsets[tile_id];
+}
+```
+
+#### (2) User-defined Compute (C++ Lambda)
+
+```cpp
+// user-defined compute: y = Ax
+auto spmv = [=] __device__ (std::size_t atom_id, std::size_t tile_id, std::size_t proc_id) {
+  return values[atom_id] * 	x[column_indices[atom_id]];
+}
+```
+
+#### (3) Load-balanced primitive (Transform Segmented Reduce)
+
+```cpp
+lb::transform_segreduce<lb::work_oriented>
+                       (spmv, layout, A.nonzeros, A.offsets,
+                        G.rows, y, lb::plus_t(),
+                        0.0f, stream);
+```
 
 ### Advanced API: Load-balanced Loops
 
