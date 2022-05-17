@@ -1,0 +1,58 @@
+# 🐧 `loops` GPU load-balancing library for irregular (and kinda- regular) computations
+We propose to build an open-source GPU load-balancing framework for applications that exhibit irregular parallelism. The set of applications and algorithms we consider are fundamental to computing tasks ranging from sparse machine learning, large numerical simulations, and on through to graph analytics. The underlying data and data structures that drive these applications to exhibit access patterns that naturally don't map well to the GPU's architecture that is designed with dense and regular access patterns in mind. Prior to work we present and propose here, the only way to unleash the GPU's full power on these problems has been to workload balance through tightly coupled load-balancing techniques. Our proposed load-balancing abstraction decouples load-balancing from work processing. It aims to support both static and dynamic schedules with a programmable interface to implement new load-balancing schedules in the future. With our open-source framework, we hope to improve programmers' productivity when developing irregular-parallel algorithms on the GPU and improve the overall performance characteristics for such applications by allowing a quick path to experimentation with a variety of existing load-balancing techniques. Consequently, we also hope that by separating the concerns of load-balancing from work processing within our abstraction, managing and extending existing code to future architectures becomes easier.
+
+## Load-balanced Execution APIs
+We provide two APIs for our library, one that focuses on a beginner-friendly approach to load-balancing irregular sparse computations and another that allows advanced programmers to retain control of the GPU kernels and express load-balanced execution as ranged loops.
+
+### Beginner API: Load-balanced Transformations
+
+### Advanced API: Load-balanced Loops
+
+```cpp
+template <std::size_t threads_per_block,
+          typename index_t,
+          typename offset_t,
+          typename type_t>
+__global__ void __launch_bounds__(threads_per_block, 2)
+    tiled_spmv(std::size_t rows,
+               std::size_t cols,
+               std::size_t nnz,
+               offset_t* offsets,
+               index_t* indices,
+               const type_t* values,
+               const type_t* x,
+               type_t* y) {
+```
+
+```cpp
+  using setup_t = schedule::setup<schedule::algroithms_t::tile_mapped,
+                                  threads_per_block, 32, index_t, offset_t>;
+```
+
+```cpp
+  /// Allocate temporary storage for the schedule.
+  using storage_t = typename setup_t::storage_t;
+  __shared__ storage_t temporary_storage;
+
+  /// Construct the schedule.
+  setup_t config(temporary_storage, offsets, rows, nnz);
+  auto p = config.partition();
+```
+
+```cpp
+  for (auto virtual_atom : config.atom_accessor(p)) {
+```
+
+```cpp
+    auto virtual_tile = config.tile_accessor(virtual_atom, p);
+
+    if (!(config.is_valid_accessor(virtual_tile, p)))
+      continue;
+
+    auto row = config.tile_id(virtual_tile, p);
+
+    auto nz_idx = config.atom_id(virtual_atom, row, virtual_tile, p);
+    atomicAdd(&(y[row]), values[nz_idx] * x[indices[nz_idx]]);
+  }
+}
+```
