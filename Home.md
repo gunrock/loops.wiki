@@ -4,8 +4,6 @@ We propose to build an open-source GPU load-balancing framework for applications
 ![image](https://user-images.githubusercontent.com/9790745/168728352-27758e82-5f37-46cd-8052-99ca571edbfa.png)
 ![illustration](https://user-images.githubusercontent.com/9790745/168728299-6b125b44-894a-49bb-92fd-ee85aaa80ae4.png)
 
-
-
 # Load-balanced Execution APIs
 We provide two APIs for our library, one that focuses on a beginner-friendly approach to load-balancing irregular sparse computations and another that allows advanced programmers to retain control of the GPU kernels and express load-balanced execution as ranged loops. Both approaches are highlighted below.
 
@@ -16,9 +14,9 @@ Our Load-balanced execution API builds on the approach defined in `gunrock/essen
 Users define their computation within the C++ lambda, which gets called by the load-balanced primitive for every instance of the work atom.
 
 ### (1) Sparse Layout
-
+In this simple example we are using Compressed Sparse Row (CSR) format and simply returning the number of `atoms` (nonzeros) in each row as our layout.
 ```cpp
-auto layout = [=] __device__ (iter_t tile_id) {
+auto layout = [=] __device__ (std::size_t tile_id) {
   return offsets[tile_id+1] – offsets[tile_id];
 }
 ```
@@ -33,7 +31,9 @@ auto spmv = [=] __device__ (std::size_t atom_id, std::size_t tile_id, std::size_
 ```
 
 ### (3) Load-balanced primitive (Transform Segmented Reduce)
-
+Requires the load-balancing schedule (`work_oriented` in this example) as a templated parameter.
+The transformation as a C++ lambda function (`spmv`) and the `layout` as an input to perform a segmented reduction.
+The output of the C++ lambda function gets reduced by segments defined using `A.offsets`.
 ```cpp
 lb::transform_segreduce<lb::work_oriented>
                        (spmv, layout, A.nonzeros, A.offsets,
